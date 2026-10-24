@@ -45,6 +45,7 @@ export async function processImage(
 
   // Get raw pixel data (RGB, 8-bit per channel)
   const { data, info } = await image
+    .removeAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
 
