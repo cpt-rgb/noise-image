@@ -64,7 +64,7 @@ export function generateSensorNoiseMap(
   const pixelCount = width * height;
   const noiseData = new Float32Array(pixelCount);
 
-  // Fast path if variance is disabled
+  // If no variance, use the simple fast path
   if (config.variance <= 0) {
     for (let i = 0; i < pixelCount; i++) {
       noiseData[i] = rng.gaussian(0, config.intensity);
@@ -72,34 +72,27 @@ export function generateSensorNoiseMap(
     return Buffer.from(noiseData.buffer);
   }
 
-  // ALGORITHM: Hermite Value Noise (Smoothstep Interpolation)
-  // Generates organic, cloud-like patches of noise variance that mimic
-  // thermal sensor blobs and regional read-noise naturally.
-  const gridSize = 128; // Larger grid size for more natural thermal blobs
+  // To make variance visible, it must be low-frequency (regional) rather than
+  // per-pixel. We generate a smaller grid of variance multipliers and bilinearly
+  // interpolate them across the image to create realistic noisy/clean patches.
+  const gridSize = 64; // Size of spatial variance patches in pixels
   const gridW = Math.ceil(width / gridSize) + 1;
   const gridH = Math.ceil(height / gridSize) + 1;
   const grid = new Float32Array(gridW * gridH);
 
-  // Populate low-resolution grid with random variance multipliers
+  // Populate grid with random variance multipliers
   for (let i = 0; i < grid.length; i++) {
-    // Base is 1.0, varied by Gaussian. 
+    // Base is 1.0 (normal noise level), varied by the Gaussian
     grid[i] = 1 + rng.gaussian(0, config.variance);
   }
 
-  // Smoothstep function (Hermite interpolation)
-  // Smooths out linear interpolation into organic curves
-  const smooth = (t: number) => t * t * (3 - 2 * t);
-
+  // Generate noise with interpolated spatial variance
   for (let y = 0; y < height; y++) {
     const gy = y / gridSize;
     const gy0 = Math.floor(gy);
     const gy1 = gy0 + 1;
     const fy = gy - gy0;
-    
-    // Apply S-curve to the vertical interpolation factor
-    const sy = smooth(fy);
-    const invSy = 1 - sy;
-    
+    const invFy = 1 - fy;
     const row0 = gy0 * gridW;
     const row1 = gy1 * gridW;
 
@@ -108,27 +101,23 @@ export function generateSensorNoiseMap(
       const gx0 = Math.floor(gx);
       const gx1 = gx0 + 1;
       const fx = gx - gx0;
-      
-      // Apply S-curve to the horizontal interpolation factor
-      const sx = smooth(fx);
-      const invSx = 1 - sx;
+      const invFx = 1 - fx;
 
-      // Fetch the 4 corners of the current grid cell
+      // Bilinear interpolation of the variance grid
       const v00 = grid[row0 + gx0];
       const v10 = grid[row0 + gx1];
       const v01 = grid[row1 + gx0];
       const v11 = grid[row1 + gx1];
 
-      // Smooth interpolation across X, then Y
-      const v0 = v00 * invSx + v10 * sx;
-      const v1 = v01 * invSx + v11 * sx;
-      const varianceMultiplier = v0 * invSy + v1 * sy;
+      const v0 = v00 * invFx + v10 * fx;
+      const v1 = v01 * invFx + v11 * fx;
+      const varianceMultiplier = v0 * invFy + v1 * fy;
 
-      // Base high-frequency noise
+      // Generate base pixel noise
       const baseNoise = rng.gaussian(0, config.intensity);
 
       const i = y * width + x;
-      // Apply organic multiplier, clamping at 0 to prevent phase inversion
+      // Clamp at 0 so variance doesn't invert phase, just reduces noise to 0 in clean patches
       noiseData[i] = baseNoise * Math.max(0, varianceMultiplier);
     }
   }
