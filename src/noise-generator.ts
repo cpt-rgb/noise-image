@@ -51,6 +51,10 @@ class SeededRandom {
  * @param config - Noise configuration parameters
  * @returns Buffer containing noise values (one channel, float values)
  */
+
+
+
+
 export function generateSensorNoiseMap(
   width: number,
   height: number,
@@ -58,29 +62,71 @@ export function generateSensorNoiseMap(
 ): Buffer {
   const rng = new SeededRandom(config.seed);
   const pixelCount = width * height;
-
-  // Allocate buffer for single-channel float data
-  // Each pixel gets one noise value that will be applied to all RGB channels
-  // (with slight per-channel variation added later)
   const noiseData = new Float32Array(pixelCount);
 
-  // Generate base noise field with local variance
-  // This mimics how real sensors have non-uniform noise characteristics
-  for (let i = 0; i < pixelCount; i++) {
-    // Base Gaussian noise (mean=0, controlled by intensity)
-    const baseNoise = rng.gaussian(0, config.intensity);
+  // If no variance, use the simple fast path
+  if (config.variance <= 0) {
+    for (let i = 0; i < pixelCount; i++) {
+      noiseData[i] = rng.gaussian(0, config.intensity);
+    }
+    return Buffer.from(noiseData.buffer);
+  }
 
-    // Add spatial variance - different areas have different noise levels
-    // This breaks up uniform AI-smoothness more naturally
-    const varianceMultiplier = config.variance > 0
-      ? 1 + rng.gaussian(0, config.variance)
-      : 1;
+  // To make variance visible, it must be low-frequency (regional) rather than
+  // per-pixel. We generate a smaller grid of variance multipliers and bilinearly
+  // interpolate them across the image to create realistic noisy/clean patches.
+  const gridSize = 64; // Size of spatial variance patches in pixels
+  const gridW = Math.ceil(width / gridSize) + 1;
+  const gridH = Math.ceil(height / gridSize) + 1;
+  const grid = new Float32Array(gridW * gridH);
 
-    noiseData[i] = baseNoise * varianceMultiplier;
+  // Populate grid with random variance multipliers
+  for (let i = 0; i < grid.length; i++) {
+    // Base is 1.0 (normal noise level), varied by the Gaussian
+    grid[i] = 1 + rng.gaussian(0, config.variance);
+  }
+
+  // Generate noise with interpolated spatial variance
+  for (let y = 0; y < height; y++) {
+    const gy = y / gridSize;
+    const gy0 = Math.floor(gy);
+    const gy1 = gy0 + 1;
+    const fy = gy - gy0;
+    const invFy = 1 - fy;
+    const row0 = gy0 * gridW;
+    const row1 = gy1 * gridW;
+
+    for (let x = 0; x < width; x++) {
+      const gx = x / gridSize;
+      const gx0 = Math.floor(gx);
+      const gx1 = gx0 + 1;
+      const fx = gx - gx0;
+      const invFx = 1 - fx;
+
+      // Bilinear interpolation of the variance grid
+      const v00 = grid[row0 + gx0];
+      const v10 = grid[row0 + gx1];
+      const v01 = grid[row1 + gx0];
+      const v11 = grid[row1 + gx1];
+
+      const v0 = v00 * invFx + v10 * fx;
+      const v1 = v01 * invFx + v11 * fx;
+      const varianceMultiplier = v0 * invFy + v1 * fy;
+
+      // Generate base pixel noise
+      const baseNoise = rng.gaussian(0, config.intensity);
+
+      const i = y * width + x;
+      // Clamp at 0 so variance doesn't invert phase, just reduces noise to 0 in clean patches
+      noiseData[i] = baseNoise * Math.max(0, varianceMultiplier);
+    }
   }
 
   return Buffer.from(noiseData.buffer);
 }
+
+
+
 
 /**
  * Generate per-channel noise variations
