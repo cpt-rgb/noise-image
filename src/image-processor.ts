@@ -94,7 +94,7 @@ export async function processImage(
       for (const y of row) {
         for (const x of row) kernel.push(y * x); // separable, sums to 1
       }
-      outputImage = outputImage.conv({
+      outputImage = outputImage.convolve({
         width: 3,
         height: 3,
         kernel,
