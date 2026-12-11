@@ -256,12 +256,12 @@ async function main(): Promise<void> {
 
   // Display current configuration
   console.log('Configuration:');
-  console.log(`  Intensity:       ${config.intensity.toFixed(4)}`);
-  console.log(`  Variance:        ${config.variance.toFixed(2)}`);
-  console.log(`  Micro-contrast:  ${config.microContrast.toFixed(2)}`);
+  console.log(`  Intensity:       ${config.intensity}`);
+  console.log(`  Variance:        ${config.variance}`);
+  console.log(`  Micro-contrast:  ${config.microContrast}`);
   console.log(`  Luminance-dependent: ${config.luminanceDependent ? 'Yes' : 'No'}`);
   console.log(`  Seed:            ${config.seed ?? 'Random'}`);
-  console.log(`  Smoothing:       ${config.smoothing !== undefined ? config.smoothing.toFixed(2) : '0.00'}\n`);
+  console.log(`  Smoothing:       ${config.smoothing !== undefined ? config.smoothing : '0.00'}\n`);
 
   // Ensure output directory exists
   try {

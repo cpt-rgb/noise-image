@@ -11,6 +11,18 @@ import {
   getLuminanceNoiseScale
 } from './noise-generator.js';
 
+
+// ---- Smoothing constants -------------------------------------------------
+// libvips gaussblur ignores every kernel tap smaller than min_ampl = 0.2.
+// Below sigma ~0.5574 that leaves a 1x1 mask = no blur at all.
+// So: real .blur() starts at 0.6, and below that we fade in our own 3x3 kernel.
+const BLUR_SIGMA_MIN = 0.6;
+const SIDE = Math.exp(-1 / (2 * BLUR_SIGMA_MIN * BLUR_SIGMA_MIN)); // 0.2494
+const SIDE_MAX = SIDE / (1 + 2 * SIDE);                            // 0.1664 (~1/6)
+// smoothing value where our handmade kernel == blur(0.6)
+const SMOOTH_KNEE = (BLUR_SIGMA_MIN - 0.5) / 4.5;                  // 0.02222
+
+
 /**
  * Apply realistic camera sensor noise to an image
  *
@@ -69,16 +81,34 @@ export async function processImage(
     outputImage = outputImage.linear(contrastMultiplier, -(128 * (contrastMultiplier - 1)));
   }
 
-  // Apply smoothing if enabled
-  // This is applied after all other filters as a final post-processing step
+  // Apply smoothing if enabled (final post-processing step)
   if (config.smoothing !== undefined && config.smoothing > 0) {
-    // Convert smoothing value (0-1) to sigma for Gaussian blur
-    // Higher smoothing values produce stronger blur
-    // Sigma range: 0.5 (subtle) to 5.0 (strong)
-    const sigma = 0.5 + (config.smoothing * 4.5);
-    outputImage = outputImage.blur(sigma);
+    const s = config.smoothing;
+
+    if (s < SMOOTH_KNEE) {
+      // Too small for libvips: fade a 3x3 Gaussian in from "nothing".
+      const a = SIDE_MAX * (s / SMOOTH_KNEE); // 0 .. 0.1664
+      const c = 1 - 2 * a;
+      const row = [a, c, a];
+      const kernel: number[] = [];
+      for (const y of row) {
+        for (const x of row) kernel.push(y * x); // separable, sums to 1
+      }
+      outputImage = outputImage.conv({
+        width: 3,
+        height: 3,
+        kernel,
+        scale: 1,
+        offset: 0
+      });
+    } else {
+      // Unchanged original behaviour
+      const sigma = 0.5 + (s * 4.5);
+      outputImage = outputImage.blur(sigma);
+    }
   }
 
+  
   // Preserve EXIF and color profile metadata
   // withMetadata() automatically preserves ICC profile from the original image
   outputImage = outputImage.withMetadata();
