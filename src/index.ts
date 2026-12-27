@@ -18,7 +18,7 @@
  *   --help              Show help
  */
 
-import { basename, join } from 'path';
+import { basename } from 'path';
 import { processImageBatch } from './image-processor.js';
 import { getImageFiles, ensureDirectory, getOutputPath, formatTime } from './file-utils.js';
 import { createConfig, getPreset, validateConfig, presets, loadPresetMetadata } from './config.js';
@@ -303,7 +303,7 @@ async function main(): Promise<void> {
       (current, total, result) => {
         const percentage = ((current / total) * 100).toFixed(0);
         console.log(
-          `✓ [${current}/${total}] ${basename(result.inputPath)} ` +
+          `✓ [${current}/${total} · ${percentage}%] ${basename(result.inputPath)} ` +
           `(${result.width}×${result.height}) - ${formatTime(result.processingTimeMs)}`
         );
       }
