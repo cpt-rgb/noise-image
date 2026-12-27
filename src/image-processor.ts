@@ -5,6 +5,7 @@
 
 import sharp from 'sharp';
 import { buildTextureMap } from './noise-map.js';
+import { TEXTURE_STRENGTH, TEXTURE_BASE } from './noise-tuning.js';
 import type { NoiseConfig, ProcessingResult } from './types.js';
 import {
   generateSensorNoiseMap,
@@ -23,7 +24,8 @@ const SIDE_MAX = SIDE / (1 + 2 * SIDE);                            // 0.1664 (~1
 // smoothing value where our handmade kernel == blur(0.6)
 const SMOOTH_KNEE = (BLUR_SIGMA_MIN - 0.5) / 4.5;                  // 0.02222
 // How much busy texture hides grain. 0 = off, 0.45 = moderate.
-const TEXTURE_MASKING = 0.45;
+// KNOB 2
+const TEXTURE_MASKING = Math.min(0.95, TEXTURE_BASE * TEXTURE_STRENGTH);
 
 
 /**
@@ -167,7 +169,7 @@ async function applyNoise(
 
   const sensor = generateSensorNoiseMap(width, height, config);
   const channelNoise = generateChannelNoise(width, height, config);
-  const texture = await buildTextureMap(pixelData, width, height, TEXTURE_MASKING);
+  const texture = TEXTURE_MASKING > 0 ? await buildTextureMap(pixelData, width, height, TEXTURE_MASKING) : null;
 
   const noiseFloat = new Float32Array(
     sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4);
@@ -192,7 +194,7 @@ async function applyNoise(
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
     // random patches * how visible grain is on this surface
-    const patch = modFloat[i] * texture[i];
+    const patch = modFloat[i] * (texture !== null ? texture[i] : 1);
 
     const lumaBoost = useLum ? getLuminanceNoiseScale(luminance) : 1;
     const base = noiseFloat[i] * patch * lumaBoost;

@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { TEXTURE_SENSITIVITY, TEXTURE_AREA } from './noise-tuning.js';
 
 /**
  * Builds a map from the image itself:
@@ -14,7 +15,7 @@ export async function buildTextureMap(
   const n = width * height;
   const raw = { width, height, channels: 1 as const };
 
-  // 1. greyscale copy of the ORIGINAL image (before noise)
+  // greyscale copy of the ORIGINAL image (before noise)
   const gray = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const p = i * 3;
@@ -24,20 +25,20 @@ export async function buildTextureMap(
   }
   const grayBuf = Buffer.from(gray.buffer);
 
-  // 2. how much each pixel differs from its neighbourhood = local detail
+  // how much each pixel differs from its neighbourhood = local detail
   const soft = await sharp(grayBuf, { raw }).blur(3).raw().toBuffer();
   const detail = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * 8);
+    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * TEXTURE_SENSITIVITY);
   }
 
-  // 3. blur the detail map so it works by AREA, not as a halo on every edge
+  // blur so it works by AREA, not as a halo on every edge
   const area = await sharp(Buffer.from(detail.buffer), { raw })
-    .blur(12).raw().toBuffer();
+    .blur(Math.max(0.3, TEXTURE_AREA)).raw().toBuffer();
 
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    out[i] = 1 - strength * (area[i] / 255);
+    out[i] = Math.max(0.05, 1 - strength * (area[i] / 255));
   }
   return out;
 }

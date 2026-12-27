@@ -10,6 +10,14 @@
  */
 
 import type { NoiseConfig } from './types.js';
+import {
+  PATCH_STRENGTH,
+  PATCH_SIZE_LARGE,
+  PATCH_SIZE_SMALL,
+  PATCH_FLOOR,
+  BRIGHTNESS_STRENGTH,
+  BRIGHTNESS_CURVE
+} from './noise-tuning.js';
 
 // How much of the grain is independent per colour channel.
 // 0.3 = mostly grey grain (old behaviour), 1.0 = full colour grain.
@@ -102,7 +110,10 @@ export function generateSensorNoiseMap(
   const noiseData = new Float32Array(pixelCount);
   const modulationData = new Float32Array(pixelCount);
 
-  if (config.variance <= 0) {
+  // KNOB 1 scales the CLI --variance value
+  const variance = config.variance * PATCH_STRENGTH;
+
+  if (variance <= 0) {
     modulationData.fill(1);
     for (let i = 0; i < pixelCount; i++) {
       noiseData[i] = rng.gaussian(0, config.intensity);
@@ -113,18 +124,15 @@ export function generateSensorNoiseMap(
     };
   }
 
-  // two scales at once: broad drift + smaller patches
-  const big = makeGrid(width, height, 128, rng);
-  const small = makeGrid(width, height, 32, rng);
+  const big = makeGrid(width, height, Math.max(8, PATCH_SIZE_LARGE), rng);
+  const small = makeGrid(width, height, Math.max(4, PATCH_SIZE_SMALL), rng);
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
-      // weights 0.8 / 0.6 keep the overall strength equal to config.variance
       const v = 0.8 * sampleGrid(big, x, y) + 0.6 * sampleGrid(small, x, y);
       noiseData[i] = rng.gaussian(0, config.intensity);
-      // floor at 0.35 so a "clean" patch is quieter, never dead
-      modulationData[i] = Math.max(0.35, 1 + config.variance * v);
+      modulationData[i] = Math.max(PATCH_FLOOR, 1 + variance * v);
     }
   }
 
@@ -133,7 +141,6 @@ export function generateSensorNoiseMap(
     modulation: Buffer.from(modulationData.buffer)
   };
 }
-
 
 
 
@@ -182,15 +189,10 @@ export function generateChannelNoise(
  * @returns Noise multiplier [0.5 - 2.0]
  */
 export function getLuminanceNoiseScale(luminance: number): number {
-  // Normalize to [0, 1]
   const norm = luminance / 255;
-
-  // Inverse relationship: darker = more noise
-  // Typical real sensor: 2x more noise in shadows than highlights
-  // Using a power curve to make it subtle
-  const scale = 1 + (1 - norm) ** 1.5;
-
-  return Math.max(0.5, Math.min(2.0, scale));
+  // KNOB 3 scales how much extra noise dark areas get
+  const scale = 1 + BRIGHTNESS_STRENGTH * (1 - norm) ** BRIGHTNESS_CURVE;
+  return Math.max(0.5, Math.min(6.0, scale));
 }
 
 /**
