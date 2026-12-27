@@ -68,17 +68,40 @@ export interface SensorNoise {
   modulation: Buffer;
 }
 
+interface NoiseGrid {
+  grid: Float32Array; gridW: number; cell: number; ox: number; oy: number;
+}
+
+function makeGrid(width: number, height: number, cell: number, rng: SeededRandom): NoiseGrid {
+  const gridW = Math.ceil(width / cell) + 3;
+  const gridH = Math.ceil(height / cell) + 3;
+  const grid = new Float32Array(gridW * gridH);
+  for (let i = 0; i < grid.length; i++) grid[i] = rng.gaussian(0, 1);
+  // random offset so the lattice isn't lined up with the image corner
+  return { grid, gridW, cell, ox: rng.next() * cell, oy: rng.next() * cell };
+}
+
+function sampleGrid(g: NoiseGrid, x: number, y: number): number {
+  const gx = (x + g.ox) / g.cell;
+  const gy = (y + g.oy) / g.cell;
+  const x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0;
+  const sx = fx * fx * (3 - 2 * fx);   // smoothstep: no creases
+  const sy = fy * fy * (3 - 2 * fy);
+  const r0 = y0 * g.gridW, r1 = (y0 + 1) * g.gridW;
+  const a = g.grid[r0 + x0] * (1 - sx) + g.grid[r0 + x0 + 1] * sx;
+  const b = g.grid[r1 + x0] * (1 - sx) + g.grid[r1 + x0 + 1] * sx;
+  return a * (1 - sy) + b * sy;
+}
+
 export function generateSensorNoiseMap(
-  width: number,
-  height: number,
-  config: NoiseConfig
+  width: number, height: number, config: NoiseConfig
 ): SensorNoise {
   const rng = new SeededRandom(config.seed);
   const pixelCount = width * height;
   const noiseData = new Float32Array(pixelCount);
   const modulationData = new Float32Array(pixelCount);
 
-  // Fast path: no regional patches, strength is 1 everywhere
   if (config.variance <= 0) {
     modulationData.fill(1);
     for (let i = 0; i < pixelCount; i++) {
@@ -90,43 +113,18 @@ export function generateSensorNoiseMap(
     };
   }
 
-  const gridSize = 64;
-  const gridW = Math.ceil(width / gridSize) + 1;
-  const gridH = Math.ceil(height / gridSize) + 1;
-  const grid = new Float32Array(gridW * gridH);
-
-  for (let i = 0; i < grid.length; i++) {
-    grid[i] = 1 + rng.gaussian(0, config.variance);
-  }
+  // two scales at once: broad drift + smaller patches
+  const big = makeGrid(width, height, 128, rng);
+  const small = makeGrid(width, height, 32, rng);
 
   for (let y = 0; y < height; y++) {
-    const gy = y / gridSize;
-    const gy0 = Math.floor(gy);
-    const gy1 = gy0 + 1;
-    const fy = gy - gy0;
-    const invFy = 1 - fy;
-    const row0 = gy0 * gridW;
-    const row1 = gy1 * gridW;
-
     for (let x = 0; x < width; x++) {
-      const gx = x / gridSize;
-      const gx0 = Math.floor(gx);
-      const gx1 = gx0 + 1;
-      const fx = gx - gx0;
-      const invFx = 1 - fx;
-
-      const v00 = grid[row0 + gx0];
-      const v10 = grid[row0 + gx1];
-      const v01 = grid[row1 + gx0];
-      const v11 = grid[row1 + gx1];
-      const v0 = v00 * invFx + v10 * fx;
-      const v1 = v01 * invFx + v11 * fx;
-      const varianceMultiplier = v0 * invFy + v1 * fy;
-
       const i = y * width + x;
+      // weights 0.8 / 0.6 keep the overall strength equal to config.variance
+      const v = 0.8 * sampleGrid(big, x, y) + 0.6 * sampleGrid(small, x, y);
       noiseData[i] = rng.gaussian(0, config.intensity);
-      // Clamp at 0 so a "clean patch" reduces noise, never inverts it
-      modulationData[i] = Math.max(0, varianceMultiplier);
+      // floor at 0.35 so a "clean" patch is quieter, never dead
+      modulationData[i] = Math.max(0.35, 1 + config.variance * v);
     }
   }
 

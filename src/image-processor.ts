@@ -4,6 +4,7 @@
  */
 
 import sharp from 'sharp';
+import { buildTextureMap } from './noise-map.js';
 import type { NoiseConfig, ProcessingResult } from './types.js';
 import {
   generateSensorNoiseMap,
@@ -21,6 +22,8 @@ const SIDE = Math.exp(-1 / (2 * BLUR_SIGMA_MIN * BLUR_SIGMA_MIN)); // 0.2494
 const SIDE_MAX = SIDE / (1 + 2 * SIDE);                            // 0.1664 (~1/6)
 // smoothing value where our handmade kernel == blur(0.6)
 const SMOOTH_KNEE = (BLUR_SIGMA_MIN - 0.5) / 4.5;                  // 0.02222
+// How much busy texture hides grain. 0 = off, 0.45 = moderate.
+const TEXTURE_MASKING = 0.45;
 
 
 /**
@@ -158,60 +161,54 @@ export async function processImage(
  * @returns Modified pixel buffer with noise applied
  */
 async function applyNoise(
-  pixelData: Buffer,
-  width: number,
-  height: number,
-  config: NoiseConfig
+  pixelData: Buffer, width: number, height: number, config: NoiseConfig
 ): Promise<Buffer> {
   const output = Buffer.from(pixelData);
 
-  // Base grain + the regional "how noisy is this area" map
   const sensor = generateSensorNoiseMap(width, height, config);
   const channelNoise = generateChannelNoise(width, height, config);
+  const texture = await buildTextureMap(pixelData, width, height, TEXTURE_MASKING);
 
   const noiseFloat = new Float32Array(
-    sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4
-  );
+    sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4);
   const modFloat = new Float32Array(
-    sensor.modulation.buffer, sensor.modulation.byteOffset, sensor.modulation.byteLength / 4
-  );
+    sensor.modulation.buffer, sensor.modulation.byteOffset, sensor.modulation.byteLength / 4);
   const rNoiseFloat = new Float32Array(
-    channelNoise.r.buffer, channelNoise.r.byteOffset, channelNoise.r.byteLength / 4
-  );
+    channelNoise.r.buffer, channelNoise.r.byteOffset, channelNoise.r.byteLength / 4);
   const gNoiseFloat = new Float32Array(
-    channelNoise.g.buffer, channelNoise.g.byteOffset, channelNoise.g.byteLength / 4
-  );
+    channelNoise.g.buffer, channelNoise.g.byteOffset, channelNoise.g.byteLength / 4);
   const bNoiseFloat = new Float32Array(
-    channelNoise.b.buffer, channelNoise.b.byteOffset, channelNoise.b.byteLength / 4
-  );
+    channelNoise.b.buffer, channelNoise.b.byteOffset, channelNoise.b.byteLength / 4);
 
   const pixelCount = width * height;
+  const useLum = config.luminanceDependent;
 
   for (let i = 0; i < pixelCount; i++) {
-    const pixelIndex = i * 3;
-
-    const r = output[pixelIndex];
-    const g = output[pixelIndex + 1];
-    const b = output[pixelIndex + 2];
+    const p = i * 3;
+    const r = output[p];
+    const g = output[p + 1];
+    const b = output[p + 2];
 
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-    // ONE strength factor shared by every noise layer:
-    // regional patches * shadow boost
-    let modulation = modFloat[i];
-    if (config.luminanceDependent) {
-      modulation *= getLuminanceNoiseScale(luminance);
-    }
+    // random patches * how visible grain is on this surface
+    const patch = modFloat[i] * texture[i];
 
-    const baseNoise = noiseFloat[i] * modulation;
+    const lumaBoost = useLum ? getLuminanceNoiseScale(luminance) : 1;
+    const base = noiseFloat[i] * patch * lumaBoost;
 
-    const rNoise = (baseNoise + rNoiseFloat[i] * modulation) * 255;
-    const gNoise = (baseNoise + gNoiseFloat[i] * modulation) * 255;
-    const bNoise = (baseNoise + bNoiseFloat[i] * modulation) * 255;
+    // each channel boosted by ITS OWN darkness -> object colour changes the noise
+    const rBoost = useLum ? getLuminanceNoiseScale(r) : 1;
+    const gBoost = useLum ? getLuminanceNoiseScale(g) : 1;
+    const bBoost = useLum ? getLuminanceNoiseScale(b) : 1;
 
-    output[pixelIndex] = clamp(r + rNoise, 0, 255);
-    output[pixelIndex + 1] = clamp(g + gNoise, 0, 255);
-    output[pixelIndex + 2] = clamp(b + bNoise, 0, 255);
+    const rNoise = (base + rNoiseFloat[i] * patch * rBoost) * 255;
+    const gNoise = (base + gNoiseFloat[i] * patch * gBoost) * 255;
+    const bNoise = (base + bNoiseFloat[i] * patch * bBoost) * 255;
+
+    output[p]     = clamp(r + rNoise, 0, 255);
+    output[p + 1] = clamp(g + gNoise, 0, 255);
+    output[p + 2] = clamp(b + bNoise, 0, 255);
   }
 
   return output;
