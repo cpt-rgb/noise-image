@@ -163,71 +163,52 @@ async function applyNoise(
   height: number,
   config: NoiseConfig
 ): Promise<Buffer> {
-  // Create copy to avoid modifying original
   const output = Buffer.from(pixelData);
 
-  // Generate base sensor noise map (grayscale pattern)
-  const noiseMap = generateSensorNoiseMap(width, height, config);
-
-  // Generate per-channel noise variations
+  // Base grain + the regional "how noisy is this area" map
+  const sensor = generateSensorNoiseMap(width, height, config);
   const channelNoise = generateChannelNoise(width, height, config);
 
-  // Convert noise buffers to typed arrays for faster access
   const noiseFloat = new Float32Array(
-    noiseMap.buffer,
-    noiseMap.byteOffset,
-    noiseMap.byteLength / 4
+    sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4
   );
-
+  const modFloat = new Float32Array(
+    sensor.modulation.buffer, sensor.modulation.byteOffset, sensor.modulation.byteLength / 4
+  );
   const rNoiseFloat = new Float32Array(
-    channelNoise.r.buffer,
-    channelNoise.r.byteOffset,
-    channelNoise.r.byteLength / 4
+    channelNoise.r.buffer, channelNoise.r.byteOffset, channelNoise.r.byteLength / 4
   );
-
   const gNoiseFloat = new Float32Array(
-    channelNoise.g.buffer,
-    channelNoise.g.byteOffset,
-    channelNoise.g.byteLength / 4
+    channelNoise.g.buffer, channelNoise.g.byteOffset, channelNoise.g.byteLength / 4
   );
-
   const bNoiseFloat = new Float32Array(
-    channelNoise.b.buffer,
-    channelNoise.b.byteOffset,
-    channelNoise.b.byteLength / 4
+    channelNoise.b.buffer, channelNoise.b.byteOffset, channelNoise.b.byteLength / 4
   );
 
-  // Process each pixel
   const pixelCount = width * height;
 
   for (let i = 0; i < pixelCount; i++) {
-    const pixelIndex = i * 3; // RGB = 3 bytes per pixel
+    const pixelIndex = i * 3;
 
-    // Get current RGB values
     const r = output[pixelIndex];
     const g = output[pixelIndex + 1];
     const b = output[pixelIndex + 2];
 
-    // Calculate luminance for this pixel (using standard rec709 coefficients)
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-    // Get base noise value for this pixel
-    let baseNoise = noiseFloat[i];
-
-    // Apply luminance-dependent scaling if enabled
-    // Real sensors produce more noise in darker areas (shot noise)
+    // ONE strength factor shared by every noise layer:
+    // regional patches * shadow boost
+    let modulation = modFloat[i];
     if (config.luminanceDependent) {
-      const luminanceScale = getLuminanceNoiseScale(luminance);
-      baseNoise *= luminanceScale;
+      modulation *= getLuminanceNoiseScale(luminance);
     }
 
-    // Apply noise to each channel
-    // Combine base noise (affects all channels) with per-channel variation
-    const rNoise = (baseNoise + rNoiseFloat[i]) * 255;
-    const gNoise = (baseNoise + gNoiseFloat[i]) * 255;
-    const bNoise = (baseNoise + bNoiseFloat[i]) * 255;
+    const baseNoise = noiseFloat[i] * modulation;
 
-    // Add noise and clamp to valid range [0, 255]
+    const rNoise = (baseNoise + rNoiseFloat[i] * modulation) * 255;
+    const gNoise = (baseNoise + gNoiseFloat[i] * modulation) * 255;
+    const bNoise = (baseNoise + bNoiseFloat[i] * modulation) * 255;
+
     output[pixelIndex] = clamp(r + rNoise, 0, 255);
     output[pixelIndex + 1] = clamp(g + gNoise, 0, 255);
     output[pixelIndex + 2] = clamp(b + bNoise, 0, 255);

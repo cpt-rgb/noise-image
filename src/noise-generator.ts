@@ -11,6 +11,14 @@
 
 import type { NoiseConfig } from './types.js';
 
+// How much of the grain is independent per colour channel.
+// 0.3 = mostly grey grain (old behaviour), 1.0 = full colour grain.
+const CHANNEL_SHARE = 0.8;
+
+// Green is cleanest (most pixels on a Bayer sensor).
+// Blue is highest: low sensitivity + white-balance amplification.
+const CHANNEL_MULTIPLIERS = { r: 1.0, g: 0.85, b: 1.6 };
+
 /**
  * Pseudo-random number generator with optional seeding
  * Using a simple but effective LCG (Linear Congruential Generator)
@@ -53,40 +61,44 @@ class SeededRandom {
  */
 
 
-
+export interface SensorNoise {
+  /** Raw Gaussian grain, one float per pixel, not yet scaled by variance */
+  noise: Buffer;
+  /** Per-pixel variance multiplier (>= 0). All 1.0 when variance is 0. */
+  modulation: Buffer;
+}
 
 export function generateSensorNoiseMap(
   width: number,
   height: number,
   config: NoiseConfig
-): Buffer {
+): SensorNoise {
   const rng = new SeededRandom(config.seed);
   const pixelCount = width * height;
   const noiseData = new Float32Array(pixelCount);
+  const modulationData = new Float32Array(pixelCount);
 
-  // If no variance, use the simple fast path
+  // Fast path: no regional patches, strength is 1 everywhere
   if (config.variance <= 0) {
+    modulationData.fill(1);
     for (let i = 0; i < pixelCount; i++) {
       noiseData[i] = rng.gaussian(0, config.intensity);
     }
-    return Buffer.from(noiseData.buffer);
+    return {
+      noise: Buffer.from(noiseData.buffer),
+      modulation: Buffer.from(modulationData.buffer)
+    };
   }
 
-  // To make variance visible, it must be low-frequency (regional) rather than
-  // per-pixel. We generate a smaller grid of variance multipliers and bilinearly
-  // interpolate them across the image to create realistic noisy/clean patches.
-  const gridSize = 64; // Size of spatial variance patches in pixels
+  const gridSize = 64;
   const gridW = Math.ceil(width / gridSize) + 1;
   const gridH = Math.ceil(height / gridSize) + 1;
   const grid = new Float32Array(gridW * gridH);
 
-  // Populate grid with random variance multipliers
   for (let i = 0; i < grid.length; i++) {
-    // Base is 1.0 (normal noise level), varied by the Gaussian
     grid[i] = 1 + rng.gaussian(0, config.variance);
   }
 
-  // Generate noise with interpolated spatial variance
   for (let y = 0; y < height; y++) {
     const gy = y / gridSize;
     const gy0 = Math.floor(gy);
@@ -103,26 +115,25 @@ export function generateSensorNoiseMap(
       const fx = gx - gx0;
       const invFx = 1 - fx;
 
-      // Bilinear interpolation of the variance grid
       const v00 = grid[row0 + gx0];
       const v10 = grid[row0 + gx1];
       const v01 = grid[row1 + gx0];
       const v11 = grid[row1 + gx1];
-
       const v0 = v00 * invFx + v10 * fx;
       const v1 = v01 * invFx + v11 * fx;
       const varianceMultiplier = v0 * invFy + v1 * fy;
 
-      // Generate base pixel noise
-      const baseNoise = rng.gaussian(0, config.intensity);
-
       const i = y * width + x;
-      // Clamp at 0 so variance doesn't invert phase, just reduces noise to 0 in clean patches
-      noiseData[i] = baseNoise * Math.max(0, varianceMultiplier);
+      noiseData[i] = rng.gaussian(0, config.intensity);
+      // Clamp at 0 so a "clean patch" reduces noise, never inverts it
+      modulationData[i] = Math.max(0, varianceMultiplier);
     }
   }
 
-  return Buffer.from(noiseData.buffer);
+  return {
+    noise: Buffer.from(noiseData.buffer),
+    modulation: Buffer.from(modulationData.buffer)
+  };
 }
 
 
@@ -143,34 +154,27 @@ export function generateChannelNoise(
   height: number,
   config: NoiseConfig
 ): { r: Buffer; g: Buffer; b: Buffer } {
-  const rng = new SeededRandom(config.seed ? config.seed + 1 : undefined);
+  const rng = new SeededRandom(config.seed !== undefined ? config.seed + 1 : undefined);
   const pixelCount = width * height;
-
-  // Real cameras: blue channel typically has 1.2-1.5x more noise than green
-  // Green has least noise (most abundant on Bayer sensor)
-  const channelMultipliers = {
-    r: 1.0,
-    g: 0.85,  // Green channel is cleanest
-    b: 1.25   // Blue channel is noisiest
-  };
 
   const createChannelBuffer = (multiplier: number): Buffer => {
     const data = new Float32Array(pixelCount);
-    const channelIntensity = config.intensity * multiplier * 0.3; // Scale down for per-channel
-
+    const channelIntensity = config.intensity * multiplier * CHANNEL_SHARE;
     for (let i = 0; i < pixelCount; i++) {
       data[i] = rng.gaussian(0, channelIntensity);
     }
-
     return Buffer.from(data.buffer);
   };
 
   return {
-    r: createChannelBuffer(channelMultipliers.r),
-    g: createChannelBuffer(channelMultipliers.g),
-    b: createChannelBuffer(channelMultipliers.b)
+    r: createChannelBuffer(CHANNEL_MULTIPLIERS.r),
+    g: createChannelBuffer(CHANNEL_MULTIPLIERS.g),
+    b: createChannelBuffer(CHANNEL_MULTIPLIERS.b)
   };
 }
+
+
+
 
 /**
  * Calculate noise scaling based on pixel luminance
