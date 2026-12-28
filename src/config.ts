@@ -90,7 +90,6 @@ export const presets = loadPresets();
  * Recommended starting point for AI-generated images
  */
 export const defaultConfig: NoiseConfig = {
-  patchStrength: 0.25, // safety net: used only if preset.json lacks the key
   ...presets.normal,
   patchSize: 1.0,
   textureStrength: 1.5,
