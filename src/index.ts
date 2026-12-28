@@ -81,9 +81,13 @@ function parseArgs(): {
         config.intensity = parseFloat(args[++i]);
         break;
 
-      case '--patch-size':
+      case '--variance':
       case '-v':
-        config.patchSize = parseFloat(args[++i]);
+        config.variance = readNumber(args, ++i, '--variance');
+        break;
+
+      case '--patch-size':
+        config.patchSize = readNumber(args, ++i, '--patch-size');
         break;
 
       case '--micro-contrast':
@@ -104,9 +108,6 @@ function parseArgs(): {
         config.luminanceDependent = false;
         break;
 
-      case '--patch-strength':
-        config.patchStrength = readNumber(args, ++i, '--patch-strength');
-        break;
       case '--texture-strength':
         config.textureStrength = readNumber(args, ++i, '--texture-strength');
         break;
@@ -203,9 +204,9 @@ Options:
                             Higher = more visible noise
                             Default: 0.008
 
-  --variance, -v <n>        Spatial noise variance (0.0 - 1.0)
-                            Higher = more varied noise pattern
-                            Default: 0.25
+  --variance, -v <n>        Patch strength / depth (0.0 - 1.0)
+                            How much louder/quieter the blotches are.
+                            0 = perfectly even noise. Default: 0.25
 
   --micro-contrast, -m <n>  Micro-contrast strength (0.0 - 1.0)
                             Helps combat "plastic skin" look
@@ -222,9 +223,10 @@ Options:
   --no-luminance            Disable luminance-dependent noise
                             (uniform noise across all brightness levels)
 
-  --patch-strength <n>      Random patchiness multiplier (0.0 - 5.0)
-                          Multiplies --variance. Blotchy noisy/clean areas.
-                          0 = perfectly even, 1 = normal. Default: 1.0
+  --patch-size <n>          Patch size multiplier (0.1 - 10.0)
+                            How BIG the blotches are.
+                            1 = normal (128/32 px), 2 = twice as big.
+                            Default: 1.0
 
   --texture-strength <n>    Texture masking strength (0.0 - 2.0)
                             Busy detail hides grain, smooth areas show it.
@@ -315,7 +317,7 @@ async function main(): Promise<void> {
   console.log(`  Luminance-dependent: ${config.luminanceDependent ? 'Yes' : 'No'}`);
   console.log(`  Seed:            ${config.seed ?? 'Random'}`);
   console.log(`  Smoothing:       ${config.smoothing !== undefined ? config.smoothing : '0.00'}\n`);
-  console.log(`  Patch strength:      ${config.patchStrength}`);
+  console.log(`  Patch size:          ${config.patchSize}`);
   console.log(`  Texture strength:    ${config.textureStrength}`);
   console.log(`  Brightness strength: ${config.brightnessStrength}`);
   console.log(`  Texture map:         ${config.textureMapPath ?? '(input image)'} [${config.textureMode ?? 'detail'}]`);

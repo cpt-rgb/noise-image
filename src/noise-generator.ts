@@ -11,11 +11,9 @@
 
 import type { NoiseConfig } from './types.js';
 import {
-  PATCH_STRENGTH,
   PATCH_SIZE_LARGE,
   PATCH_SIZE_SMALL,
   PATCH_FLOOR,
-  BRIGHTNESS_STRENGTH,
   BRIGHTNESS_CURVE
 } from './noise-tuning.js';
 
@@ -125,15 +123,15 @@ export function generateSensorNoiseMap(
   }
 
   const s = config.patchSize;
-  const big   = makeGrid(width, height, Math.max(8, Math.round(128 * s)), rng);
-  const small = makeGrid(width, height, Math.max(4, Math.round( 32 * s)), rng);
+  const big   = makeGrid(width, height, Math.max(8, Math.round(PATCH_SIZE_LARGE * s)), rng);
+  const small = makeGrid(width, height, Math.max(4, Math.round(PATCH_SIZE_SMALL * s)), rng);
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       const v = 0.8 * sampleGrid(big, x, y) + 0.6 * sampleGrid(small, x, y);
       noiseData[i] = rng.gaussian(0, config.intensity);
-      modulationData[i] = Math.max(0.35, 1 + variance * v);
+      modulationData[i] = Math.max(PATCH_FLOOR, 1 + variance * v);
     }
   }
 
@@ -191,7 +189,7 @@ export function generateChannelNoise(
  */
 export function getLuminanceNoiseScale(luminance: number, strength: number = 1): number {
   const norm = luminance / 255;
-  const scale = 1 + strength * (1 - norm) ** 1.5;
+  const scale = 1 + strength * (1 - norm) ** BRIGHTNESS_CURVE;
   return Math.max(0.5, Math.min(6.0, scale));
 }
 

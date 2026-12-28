@@ -148,8 +148,8 @@ export function validateConfig(config: NoiseConfig): void {
     throw new Error('smoothing must be between 0 and 1');
   }
 
-  if (config.patchStrength < 0 || config.patchStrength > 5) {
-    throw new Error('patch-strength must be between 0 and 5');
+  if (!Number.isFinite(config.patchSize) || config.patchSize < 0.1 || config.patchSize > 10) {
+    throw new Error('patch-size must be between 0.1 and 10');
   }
   if (config.textureStrength < 0 || config.textureStrength > 2) {
     throw new Error('texture-strength must be between 0 and 2');

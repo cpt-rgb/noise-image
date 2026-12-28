@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { stat } from 'fs/promises';
 import { join, basename, extname } from 'path';
 import type { TextureMode } from './types.js';
+import { TEXTURE_SENSITIVITY, TEXTURE_AREA } from './noise-tuning.js';
 
 // Prepared masks are reused across a batch (same file + size + mode).
 const cache = new Map<string, Float32Array>();
@@ -67,9 +68,9 @@ async function computeHide(
   const soft = await sharp(Buffer.from(gray.buffer), { raw }).blur(3).raw().toBuffer();
   const detail = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * 8);
+    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * TEXTURE_SENSITIVITY);
   }
-  const area = await sharp(Buffer.from(detail.buffer), { raw }).blur(12).raw().toBuffer();
+  const area = await sharp(Buffer.from(detail.buffer), { raw }).blur(Math.max(0.3, TEXTURE_AREA)).raw().toBuffer();
   for (let i = 0; i < n; i++) hide[i] = area[i] / 255;
   return hide;
 }
@@ -105,6 +106,7 @@ export async function buildTextureMap(
         throw new Error(`Texture map must be an 8-bit image: ${sourcePath}`);
       }
       hide = await computeHide(data, width, height, mode);
+      if (cache.size >= 2) cache.clear();   // keep RAM bounded on big batches
       cache.set(key, hide);
     }
   } else {

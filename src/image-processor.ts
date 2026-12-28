@@ -5,7 +5,7 @@
 
 import sharp from 'sharp';
 import { buildTextureMap, resolveTextureSource } from './noise-map.js';
-import { TEXTURE_STRENGTH, TEXTURE_BASE } from './noise-tuning.js';
+import { TEXTURE_BASE } from './noise-tuning.js';
 import type { NoiseConfig, ProcessingResult } from './types.js';
 import {
   generateSensorNoiseMap,
@@ -23,8 +23,6 @@ const SIDE = Math.exp(-1 / (2 * BLUR_SIGMA_MIN * BLUR_SIGMA_MIN)); // 0.2494
 const SIDE_MAX = SIDE / (1 + 2 * SIDE);                            // 0.1664 (~1/6)
 // smoothing value where our handmade kernel == blur(0.6)
 const SMOOTH_KNEE = (BLUR_SIGMA_MIN - 0.5) / 4.5;                  // 0.02222
-// How much busy texture hides grain. 0 = off, 0.45 = moderate.
-const TEXTURE_MASKING = 0.45;
 
 
 /**
@@ -172,7 +170,7 @@ async function applyNoise(
   const channelNoise = generateChannelNoise(width, height, config);
 
   const mode = config.textureMode ?? 'detail';
-  const maskBase = mode === 'mask' ? 1.0 : 0.45;
+    const maskBase = mode === 'mask' ? 1.0 : TEXTURE_BASE;
   const amount = Math.min(0.98, maskBase * config.textureStrength);
   const texture = amount > 0
     ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode)

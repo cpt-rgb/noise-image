@@ -4,52 +4,34 @@ export type TextureMode = 'detail' | 'mask';
  * Configuration for noise generation and image processing
  */
 export interface NoiseConfig {
-  /**
-   * Base noise intensity (0.0 - 1.0)
-   * Typical camera sensor noise is very subtle: 0.003 - 0.015
-   * Higher values = more visible noise
-   */
+  /** Master volume for all noise (0.0 - 1.0). */
   intensity: number;
 
-  /** Patch size multiplier. 1 = normal (128/32 px), 2 = twice as big, 0.5 = finer. */
+  /** How STRONG the random noisy/clean patches are (0.0 - 1.0). 0 = even. */
+  variance: number;
+
+  /** How BIG the patches are. 1 = normal (128/32 px), 2 = twice as big. */
   patchSize: number;
 
-  /**
-   * Whether to apply luminance-dependent noise
-   * Real sensors produce more noise in shadows (low luminance areas)
-   */
+  /** More noise in dark areas / dark colour channels. */
   luminanceDependent: boolean;
 
-  /**
-   * Strength of micro-contrast enhancement (0.0 - 1.0)
-   * Adds subtle local contrast variations to break up "plastic" smoothness
-   * Keep very low (0.1 - 0.3) for natural results
-   */
+  /** Micro-contrast strength (0.0 - 1.0). */
   microContrast: number;
 
-  /**
-   * Random seed for reproducible results (optional)
-   * If undefined, uses current timestamp for true randomness
-   */
+  /** Random seed for reproducible results. */
   seed?: number;
 
-  /**
-   * Smoothing strength applied after all filters (0.0 - 1.0)
-   * Optional post-processing blur to soften the final image
-   * 0.0 = no smoothing, 1.0 = maximum smoothing
-   */
+  /** Post-processing blur strength (0.0 - 1.0). */
   smoothing?: number;
-
-    /** Multiplies variance: strength of random noisy/clean patches. 0 = off, 1 = normal. */
-  patchStrength: number;
 
   /** How much busy texture hides grain. 0 = off, 1 = normal. */
   textureStrength: number;
 
-  /** Extra noise in dark areas / dark colour channels. 0 = off, 1 = up to 2x in black. */
+  /** Extra noise in dark areas / dark channels. 0 = off, 1 = up to 2x in black. */
   brightnessStrength: number;
 
-  /** Image file or folder used to build the texture mask. Undefined = use the input image. */
+  /** Image file or folder for the texture mask. Undefined = use the input image. */
   textureMapPath?: string;
 
   /** How the texture map is read. Default 'detail'. */
