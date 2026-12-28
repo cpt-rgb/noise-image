@@ -1,3 +1,5 @@
+export type TextureMode = 'detail' | 'mask';
+
 /**
  * Configuration for noise generation and image processing
  */
@@ -9,12 +11,8 @@ export interface NoiseConfig {
    */
   intensity: number;
 
-  /**
-   * Variance in noise strength across the image (0.0 - 1.0)
-   * Mimics how real sensors have non-uniform noise patterns
-   * Higher values = more randomized local noise strength
-   */
-  variance: number;
+  /** Patch size multiplier. 1 = normal (128/32 px), 2 = twice as big, 0.5 = finer. */
+  patchSize: number;
 
   /**
    * Whether to apply luminance-dependent noise
@@ -41,6 +39,21 @@ export interface NoiseConfig {
    * 0.0 = no smoothing, 1.0 = maximum smoothing
    */
   smoothing?: number;
+
+    /** Multiplies variance: strength of random noisy/clean patches. 0 = off, 1 = normal. */
+  patchStrength: number;
+
+  /** How much busy texture hides grain. 0 = off, 1 = normal. */
+  textureStrength: number;
+
+  /** Extra noise in dark areas / dark colour channels. 0 = off, 1 = up to 2x in black. */
+  brightnessStrength: number;
+
+  /** Image file or folder used to build the texture mask. Undefined = use the input image. */
+  textureMapPath?: string;
+
+  /** How the texture map is read. Default 'detail'. */
+  textureMode?: TextureMode;
 }
 
 /**

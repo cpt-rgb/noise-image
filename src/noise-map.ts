@@ -1,21 +1,52 @@
 import sharp from 'sharp';
-import { TEXTURE_SENSITIVITY, TEXTURE_AREA } from './noise-tuning.js';
+import { stat } from 'fs/promises';
+import { join, basename, extname } from 'path';
+import type { TextureMode } from './types.js';
+
+// Prepared masks are reused across a batch (same file + size + mode).
+const cache = new Map<string, Float32Array>();
 
 /**
- * Builds a map from the image itself:
- *   1.0 = smooth area (grain fully visible)
- *   lower = busy texture (grain hidden)
+ * Work out which image supplies the texture mask.
+ * undefined = use the input image itself.
  */
-export async function buildTextureMap(
-  pixels: Buffer,
-  width: number,
-  height: number,
-  strength: number
+export async function resolveTextureSource(
+  mapPath: string | undefined,
+  inputPath: string
+): Promise<string | undefined> {
+  if (!mapPath) return undefined;
+
+  let info;
+  try {
+    info = await stat(mapPath);
+  } catch {
+    throw new Error(`--texture-map path not found: ${mapPath}`);
+  }
+
+  if (info.isDirectory()) {
+    const name = basename(inputPath, extname(inputPath));
+    for (const ext of ['.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff']) {
+      const candidate = join(mapPath, name + ext);
+      try {
+        await stat(candidate);
+        return candidate;
+      } catch {
+        // try the next extension
+      }
+    }
+    return undefined; // no matching mask -> fall back to the input image
+  }
+
+  return mapPath;
+}
+
+/** "How much grain to hide", 0..1, before strength is applied. */
+async function computeHide(
+  pixels: Buffer, width: number, height: number, mode: TextureMode
 ): Promise<Float32Array> {
   const n = width * height;
   const raw = { width, height, channels: 1 as const };
 
-  // greyscale copy of the ORIGINAL image (before noise)
   const gray = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const p = i * 3;
@@ -23,22 +54,66 @@ export async function buildTextureMap(
       0.2126 * pixels[p] + 0.7152 * pixels[p + 1] + 0.0722 * pixels[p + 2]
     );
   }
-  const grayBuf = Buffer.from(gray.buffer);
 
-  // how much each pixel differs from its neighbourhood = local detail
-  const soft = await sharp(grayBuf, { raw }).blur(3).raw().toBuffer();
-  const detail = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * TEXTURE_SENSITIVITY);
+  const hide = new Float32Array(n);
+
+  // Painted mask: white = show grain, black = hide grain
+  if (mode === 'mask') {
+    for (let i = 0; i < n; i++) hide[i] = 1 - gray[i] / 255;
+    return hide;
   }
 
-  // blur so it works by AREA, not as a halo on every edge
-  const area = await sharp(Buffer.from(detail.buffer), { raw })
-    .blur(Math.max(0.3, TEXTURE_AREA)).raw().toBuffer();
+  // Detail detection: busy areas hide grain
+  const soft = await sharp(Buffer.from(gray.buffer), { raw }).blur(3).raw().toBuffer();
+  const detail = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * 8);
+  }
+  const area = await sharp(Buffer.from(detail.buffer), { raw }).blur(12).raw().toBuffer();
+  for (let i = 0; i < n; i++) hide[i] = area[i] / 255;
+  return hide;
+}
+
+/**
+ * 1.0 = grain fully visible, lower = grain hidden.
+ */
+export async function buildTextureMap(
+  pixels: Buffer,
+  width: number,
+  height: number,
+  strength: number,
+  sourcePath?: string,
+  mode: TextureMode = 'detail'
+): Promise<Float32Array> {
+  const n = width * height;
+  let hide: Float32Array;
+
+  if (sourcePath) {
+    const key = `${sourcePath}|${width}x${height}|${mode}`;
+    const cached = cache.get(key);
+    if (cached) {
+      hide = cached;
+    } else {
+      const { data, info } = await sharp(sourcePath)
+        .resize(width, height, { fit: 'fill' })   // stretch to match exactly
+        .removeAlpha()
+        .toColourspace('srgb')
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+
+      if (info.channels !== 3 || data.length !== n * 3) {
+        throw new Error(`Texture map must be an 8-bit image: ${sourcePath}`);
+      }
+      hide = await computeHide(data, width, height, mode);
+      cache.set(key, hide);
+    }
+  } else {
+    hide = await computeHide(pixels, width, height, mode);
+  }
 
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    out[i] = Math.max(0.05, 1 - strength * (area[i] / 255));
+    out[i] = Math.max(0.05, 1 - strength * hide[i]);
   }
   return out;
 }

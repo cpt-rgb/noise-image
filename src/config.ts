@@ -91,6 +91,10 @@ export const presets = loadPresets();
  */
 export const defaultConfig: NoiseConfig = {
   ...presets.normal,
+  patchSize: 1.0,
+  textureStrength: 1.5,
+  brightnessStrength: 1.5,
+  textureMode: 'detail',
   seed: undefined // Randomized by default
 };
 
@@ -142,5 +146,19 @@ export function validateConfig(config: NoiseConfig): void {
 
   if (config.smoothing !== undefined && (config.smoothing < 0 || config.smoothing > 1)) {
     throw new Error('smoothing must be between 0 and 1');
+  }
+
+  if (config.patchStrength < 0 || config.patchStrength > 5) {
+    throw new Error('patch-strength must be between 0 and 5');
+  }
+  if (config.textureStrength < 0 || config.textureStrength > 2) {
+    throw new Error('texture-strength must be between 0 and 2');
+  }
+  if (config.brightnessStrength < 0 || config.brightnessStrength > 5) {
+    throw new Error('brightness-strength must be between 0 and 5');
+  }
+  if (config.textureMode !== undefined &&
+      config.textureMode !== 'detail' && config.textureMode !== 'mask') {
+    throw new Error("texture-mode must be 'detail' or 'mask'");
   }
 }

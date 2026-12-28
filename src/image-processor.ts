@@ -4,7 +4,7 @@
  */
 
 import sharp from 'sharp';
-import { buildTextureMap } from './noise-map.js';
+import { buildTextureMap, resolveTextureSource } from './noise-map.js';
 import { TEXTURE_STRENGTH, TEXTURE_BASE } from './noise-tuning.js';
 import type { NoiseConfig, ProcessingResult } from './types.js';
 import {
@@ -24,8 +24,7 @@ const SIDE_MAX = SIDE / (1 + 2 * SIDE);                            // 0.1664 (~1
 // smoothing value where our handmade kernel == blur(0.6)
 const SMOOTH_KNEE = (BLUR_SIGMA_MIN - 0.5) / 4.5;                  // 0.02222
 // How much busy texture hides grain. 0 = off, 0.45 = moderate.
-// KNOB 2
-const TEXTURE_MASKING = Math.min(0.95, TEXTURE_BASE * TEXTURE_STRENGTH);
+const TEXTURE_MASKING = 0.45;
 
 
 /**
@@ -67,7 +66,8 @@ export async function processImage(
     .toBuffer({ resolveWithObject: true });
 
   // Apply noise to pixel data
-  const noisyData = await applyNoise(data, width, height, config);
+  const textureSource = await resolveTextureSource(config.textureMapPath, inputPath);
+  const noisyData = await applyNoise(data, width, height, config, textureSource);
 
   // Create output image with processed data
   let outputImage = sharp(noisyData, {
@@ -163,13 +163,20 @@ export async function processImage(
  * @returns Modified pixel buffer with noise applied
  */
 async function applyNoise(
-  pixelData: Buffer, width: number, height: number, config: NoiseConfig
+  pixelData: Buffer, width: number, height: number, config: NoiseConfig,
+  textureSource?: string
 ): Promise<Buffer> {
   const output = Buffer.from(pixelData);
 
   const sensor = generateSensorNoiseMap(width, height, config);
   const channelNoise = generateChannelNoise(width, height, config);
-  const texture = TEXTURE_MASKING > 0 ? await buildTextureMap(pixelData, width, height, TEXTURE_MASKING) : null;
+
+  const mode = config.textureMode ?? 'detail';
+  const maskBase = mode === 'mask' ? 1.0 : 0.45;
+  const amount = Math.min(0.98, maskBase * config.textureStrength);
+  const texture = amount > 0
+    ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode)
+    : null;
 
   const noiseFloat = new Float32Array(
     sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4);
@@ -184,6 +191,7 @@ async function applyNoise(
 
   const pixelCount = width * height;
   const useLum = config.luminanceDependent;
+  const bs = config.brightnessStrength;
 
   for (let i = 0; i < pixelCount; i++) {
     const p = i * 3;
@@ -196,17 +204,17 @@ async function applyNoise(
     // random patches * how visible grain is on this surface
     const patch = modFloat[i] * (texture !== null ? texture[i] : 1);
 
-    const lumaBoost = useLum ? getLuminanceNoiseScale(luminance) : 1;
-    const base = noiseFloat[i] * patch * lumaBoost;
+    const lumaBoost = useLum ? getLuminanceNoiseScale(luminance, bs) : 1;
+    const baseNoise = noiseFloat[i] * patch * lumaBoost;
 
     // each channel boosted by ITS OWN darkness -> object colour changes the noise
-    const rBoost = useLum ? getLuminanceNoiseScale(r) : 1;
-    const gBoost = useLum ? getLuminanceNoiseScale(g) : 1;
-    const bBoost = useLum ? getLuminanceNoiseScale(b) : 1;
+    const rBoost = useLum ? getLuminanceNoiseScale(r, bs) : 1;
+    const gBoost = useLum ? getLuminanceNoiseScale(g, bs) : 1;
+    const bBoost = useLum ? getLuminanceNoiseScale(b, bs) : 1;
 
-    const rNoise = (base + rNoiseFloat[i] * patch * rBoost) * 255;
-    const gNoise = (base + gNoiseFloat[i] * patch * gBoost) * 255;
-    const bNoise = (base + bNoiseFloat[i] * patch * bBoost) * 255;
+    const rNoise = (baseNoise + rNoiseFloat[i] * patch * rBoost) * 255;
+    const gNoise = (baseNoise + gNoiseFloat[i] * patch * gBoost) * 255;
+    const bNoise = (baseNoise + bNoiseFloat[i] * patch * bBoost) * 255;
 
     output[p]     = clamp(r + rNoise, 0, 255);
     output[p + 1] = clamp(g + gNoise, 0, 255);

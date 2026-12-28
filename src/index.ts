@@ -27,6 +27,16 @@ import type { NoiseConfig } from './types.js';
 /**
  * Parse command line arguments
  */
+
+function readNumber(args: string[], index: number, flag: string): number {
+  const value = parseFloat(args[index]);
+  if (!Number.isFinite(value)) {
+    console.error(`Missing or invalid number for ${flag}`);
+    process.exit(1);
+  }
+  return value;
+}
+
 function parseArgs(): {
   config: Partial<NoiseConfig>;
   inputDir: string;
@@ -71,9 +81,9 @@ function parseArgs(): {
         config.intensity = parseFloat(args[++i]);
         break;
 
-      case '--variance':
+      case '--patch-size':
       case '-v':
-        config.variance = parseFloat(args[++i]);
+        config.patchSize = parseFloat(args[++i]);
         break;
 
       case '--micro-contrast':
@@ -93,6 +103,28 @@ function parseArgs(): {
       case '--no-luminance':
         config.luminanceDependent = false;
         break;
+
+      case '--patch-strength':
+        config.patchStrength = readNumber(args, ++i, '--patch-strength');
+        break;
+      case '--texture-strength':
+        config.textureStrength = readNumber(args, ++i, '--texture-strength');
+        break;
+      case '--brightness-strength':
+        config.brightnessStrength = readNumber(args, ++i, '--brightness-strength');
+        break;
+      case '--texture-map':
+        config.textureMapPath = args[++i];
+        break;
+      case '--texture-mode': {
+        const m = args[++i];
+        if (m !== 'detail' && m !== 'mask') {
+          console.error(`--texture-mode must be 'detail' or 'mask'`);
+          process.exit(1);
+        }
+        config.textureMode = m;
+        break;
+      }
 
       case '--input':
         inputDir = args[++i];
@@ -190,6 +222,27 @@ Options:
   --no-luminance            Disable luminance-dependent noise
                             (uniform noise across all brightness levels)
 
+  --patch-strength <n>      Random patchiness multiplier (0.0 - 5.0)
+                          Multiplies --variance. Blotchy noisy/clean areas.
+                          0 = perfectly even, 1 = normal. Default: 1.0
+
+  --texture-strength <n>    Texture masking strength (0.0 - 2.0)
+                            Busy detail hides grain, smooth areas show it.
+                            0 = off, 1 = normal. Default: 1.5
+
+  --brightness-strength <n> Shadow / colour noise boost (0.0 - 5.0)
+                            Dark areas and dark colour channels get more noise.
+                            0 = off, 1 = up to 2x in black, 2 = up to 3x.
+                            Default: 1.5
+
+  --texture-map <path>      Image or folder to build the texture mask from
+                            Default: the input image itself
+                            Folder = match by filename, no match = input image
+
+  --texture-mode <mode>     How to read the texture map: detail | mask
+                            detail = detect busy texture (default)
+                            mask   = white shows grain, black hides it
+
   --input <dir>             Input directory path
                             Default: ./input
 
@@ -262,6 +315,10 @@ async function main(): Promise<void> {
   console.log(`  Luminance-dependent: ${config.luminanceDependent ? 'Yes' : 'No'}`);
   console.log(`  Seed:            ${config.seed ?? 'Random'}`);
   console.log(`  Smoothing:       ${config.smoothing !== undefined ? config.smoothing : '0.00'}\n`);
+  console.log(`  Patch strength:      ${config.patchStrength}`);
+  console.log(`  Texture strength:    ${config.textureStrength}`);
+  console.log(`  Brightness strength: ${config.brightnessStrength}`);
+  console.log(`  Texture map:         ${config.textureMapPath ?? '(input image)'} [${config.textureMode ?? 'detail'}]`);
 
   // Ensure output directory exists
   try {

@@ -111,7 +111,7 @@ export function generateSensorNoiseMap(
   const modulationData = new Float32Array(pixelCount);
 
   // KNOB 1 scales the CLI --variance value
-  const variance = config.variance * PATCH_STRENGTH;
+  const variance = config.variance;
 
   if (variance <= 0) {
     modulationData.fill(1);
@@ -124,15 +124,16 @@ export function generateSensorNoiseMap(
     };
   }
 
-  const big = makeGrid(width, height, Math.max(8, PATCH_SIZE_LARGE), rng);
-  const small = makeGrid(width, height, Math.max(4, PATCH_SIZE_SMALL), rng);
+  const s = config.patchSize;
+  const big   = makeGrid(width, height, Math.max(8, Math.round(128 * s)), rng);
+  const small = makeGrid(width, height, Math.max(4, Math.round( 32 * s)), rng);
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       const v = 0.8 * sampleGrid(big, x, y) + 0.6 * sampleGrid(small, x, y);
       noiseData[i] = rng.gaussian(0, config.intensity);
-      modulationData[i] = Math.max(PATCH_FLOOR, 1 + variance * v);
+      modulationData[i] = Math.max(0.35, 1 + variance * v);
     }
   }
 
@@ -188,10 +189,9 @@ export function generateChannelNoise(
  * @param luminance - Pixel luminance value [0-255]
  * @returns Noise multiplier [0.5 - 2.0]
  */
-export function getLuminanceNoiseScale(luminance: number): number {
+export function getLuminanceNoiseScale(luminance: number, strength: number = 1): number {
   const norm = luminance / 255;
-  // KNOB 3 scales how much extra noise dark areas get
-  const scale = 1 + BRIGHTNESS_STRENGTH * (1 - norm) ** BRIGHTNESS_CURVE;
+  const scale = 1 + strength * (1 - norm) ** 1.5;
   return Math.max(0.5, Math.min(6.0, scale));
 }
 
