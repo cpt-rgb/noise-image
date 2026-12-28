@@ -108,10 +108,7 @@ export function generateSensorNoiseMap(
   const noiseData = new Float32Array(pixelCount);
   const modulationData = new Float32Array(pixelCount);
 
-  // KNOB 1 scales the CLI --variance value
-  const variance = config.variance;
-
-  if (variance <= 0) {
+    if (config.patchStrength <= 0) {
     modulationData.fill(1);
     for (let i = 0; i < pixelCount; i++) {
       noiseData[i] = rng.gaussian(0, config.intensity);
@@ -131,7 +128,7 @@ export function generateSensorNoiseMap(
       const i = y * width + x;
       const v = 0.8 * sampleGrid(big, x, y) + 0.6 * sampleGrid(small, x, y);
       noiseData[i] = rng.gaussian(0, config.intensity);
-      modulationData[i] = Math.max(PATCH_FLOOR, 1 + variance * v);
+      modulationData[i] = Math.max(PATCH_FLOOR, 1 + config.patchStrength * v);
     }
   }
 

@@ -81,9 +81,10 @@ function parseArgs(): {
         config.intensity = parseFloat(args[++i]);
         break;
 
-      case '--variance':
+      case '--patch-strength':
+      case '--variance': // old name, kept so your old commands still work
       case '-v':
-        config.variance = readNumber(args, ++i, '--variance');
+        config.patchStrength = readNumber(args, ++i, '--patch-strength');
         break;
 
       case '--patch-size':
@@ -163,7 +164,7 @@ Realistic Camera Noise Processor - Available Presets
       console.log(`  ${preset.description}`);
       console.log(`  Settings:`);
       console.log(`    Intensity:       ${preset.settings.intensity.toFixed(4)}`);
-      console.log(`    Variance:        ${preset.settings.variance.toFixed(4)}`);
+      console.log(`    Patch strength:  ${preset.settings.patchStrength.toFixed(4)}`);
       console.log(`    Micro-contrast:  ${preset.settings.microContrast.toFixed(4)}`);
       console.log(`    Luminance-dependent: ${preset.settings.luminanceDependent ? 'Yes' : 'No'}`);
       console.log(`    Smoothing:       ${preset.settings.smoothing !== undefined ? preset.settings.smoothing.toFixed(4) : '0.0000'}`);
@@ -204,9 +205,10 @@ Options:
                             Higher = more visible noise
                             Default: 0.008
 
-  --variance, -v <n>        Patch strength / depth (0.0 - 1.0)
-                            How much louder/quieter the blotches are.
-                            0 = perfectly even noise. Default: 0.25
+  --patch-strength <n>      Patch strength / depth (0.0 - 1.0)
+                          How much louder/quieter the blotches are.
+                          0 = perfectly even noise. Default: 0.25
+                          Old names --variance and -v still work.
 
   --micro-contrast, -m <n>  Micro-contrast strength (0.0 - 1.0)
                             Helps combat "plastic skin" look
@@ -312,7 +314,7 @@ async function main(): Promise<void> {
   // Display current configuration
   console.log('Configuration:');
   console.log(`  Intensity:       ${config.intensity}`);
-  console.log(`  Variance:        ${config.variance}`);
+  console.log(`  Patch strength:  ${config.patchStrength}`);
   console.log(`  Micro-contrast:  ${config.microContrast}`);
   console.log(`  Luminance-dependent: ${config.luminanceDependent ? 'Yes' : 'No'}`);
   console.log(`  Seed:            ${config.seed ?? 'Random'}`);

@@ -41,25 +41,25 @@ function loadPresets(): Record<string, NoiseConfig> {
     return {
       subtle: {
         intensity: 0.004,
-        variance: 0.15,
+        patchStrength: 0.15,
         luminanceDependent: true,
         microContrast: 0.15
       } as NoiseConfig,
       normal: {
         intensity: 0.008,
-        variance: 0.25,
+        patchStrength: 0.25,
         luminanceDependent: true,
         microContrast: 0.2
       } as NoiseConfig,
       moderate: {
         intensity: 0.015,
-        variance: 0.35,
+        patchStrength: 0.35,
         luminanceDependent: true,
         microContrast: 0.25
       } as NoiseConfig,
       flat: {
         intensity: 0.006,
-        variance: 0.05,
+        patchStrength: 0.05,
         luminanceDependent: false,
         microContrast: 0.1
       } as NoiseConfig
@@ -90,6 +90,7 @@ export const presets = loadPresets();
  * Recommended starting point for AI-generated images
  */
 export const defaultConfig: NoiseConfig = {
+  patchStrength: 0.25, // safety net: used only if preset.json lacks the key
   ...presets.normal,
   patchSize: 1.0,
   textureStrength: 1.5,
@@ -132,8 +133,8 @@ export function validateConfig(config: NoiseConfig): void {
     throw new Error('intensity must be between 0 and 1');
   }
 
-  if (config.variance < 0 || config.variance > 1) {
-    throw new Error('variance must be between 0 and 1');
+  if (config.patchStrength < 0 || config.patchStrength > 1) {
+    throw new Error('patchStrength must be between 0 and 1');
   }
 
   if (config.microContrast < 0 || config.microContrast > 1) {
@@ -142,6 +143,10 @@ export function validateConfig(config: NoiseConfig): void {
 
   if (config.seed !== undefined && (config.seed < 0 || !Number.isInteger(config.seed))) {
     throw new Error('seed must be a positive integer or undefined');
+  }
+
+  if (!Number.isFinite(config.patchStrength) || config.patchStrength < 0 || config.patchStrength > 1) {
+    throw new Error('patch-strength must be a number between 0 and 1');
   }
 
   if (config.smoothing !== undefined && (config.smoothing < 0 || config.smoothing > 1)) {

@@ -5,7 +5,7 @@
       "description": "Very subtle noise - ideal for high-end cameras in good lighting. Barely perceptible but breaks up AI smoothness",
       "settings": {
         "intensity": 0.004,
-        "variance": 0.15,
+        "patchStrength": 0.15,
         "luminanceDependent": true,
         "microContrast": 0.15,
         "smoothing": 0.0
@@ -16,7 +16,7 @@
       "description": "Normal noise - typical DSLR/mirrorless at ISO 400-800. Visible on close inspection but natural-looking",
       "settings": {
         "intensity": 0.008,
-        "variance": 0.25,
+        "patchStrength": 0.25,
         "luminanceDependent": true,
         "microContrast": 0.2,
         "smoothing": 0.0
@@ -27,7 +27,7 @@
       "description": "Moderate noise - higher ISO (1600-3200) or lower-end sensor. Clearly visible but still pleasing and organic",
       "settings": {
         "intensity": 0.015,
-        "variance": 0.35,
+        "patchStrength": 0.35,
         "luminanceDependent": true,
         "microContrast": 0.25,
         "smoothing": 0.0
@@ -35,10 +35,10 @@
     },
     "flat": {
       "name": "Flat",
-      "description": "Flat/uniform - minimal variance, even distribution. For when you want consistent noise across image",
+      "description": "Flat/uniform - minimal patchStrength, even distribution. For when you want consistent noise across image",
       "settings": {
         "intensity": 0.006,
-        "variance": 0.05,
+        "patchStrength": 0.05,
         "luminanceDependent": false,
         "microContrast": 0.1,
         "smoothing": 0.0
@@ -49,7 +49,7 @@
       "description": "Realistic camera noise with custom balanced settings",
       "settings": {
         "intensity": 0.028,
-        "variance": 0.023,
+        "patchStrength": 0.023,
         "luminanceDependent": false,
         "microContrast": 0.014,
         "smoothing": 0.15

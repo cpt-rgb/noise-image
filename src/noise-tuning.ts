@@ -2,7 +2,7 @@
  * ADVANCED SHAPE SETTINGS
  *
  * The main strengths are CLI flags now:
- *   --variance  --patch-size  --texture-strength  --brightness-strength
+ *   --patch-strength  --patch-size  --texture-strength  --brightness-strength
  *
  * These numbers control the SHAPE of the effects, not their strength.
  */

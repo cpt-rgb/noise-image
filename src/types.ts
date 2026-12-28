@@ -8,7 +8,7 @@ export interface NoiseConfig {
   intensity: number;
 
   /** How STRONG the random noisy/clean patches are (0.0 - 1.0). 0 = even. */
-  variance: number;
+  patchStrength: number;
 
   /** How BIG the patches are. 1 = normal (128/32 px), 2 = twice as big. */
   patchSize: number;
