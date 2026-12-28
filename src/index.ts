@@ -232,12 +232,12 @@ Options:
 
   --texture-strength <n>    Texture masking strength (0.0 - 2.0)
                             Busy detail hides grain, smooth areas show it.
-                            0 = off, 1 = normal. Default: 1.5
+                            0 = off, 1 = normal. Default: 1.0
 
   --brightness-strength <n> Shadow / colour noise boost (0.0 - 5.0)
                             Dark areas and dark colour channels get more noise.
                             0 = off, 1 = up to 2x in black, 2 = up to 3x.
-                            Default: 1.5
+                            Default: 1.0
 
   --texture-map <path>      Image or folder to build the texture mask from
                             Default: the input image itself

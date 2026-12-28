@@ -1,11 +1,11 @@
 import sharp from 'sharp';
 import { stat } from 'fs/promises';
-import { join, basename, extname } from 'path';
+import { join, basename, extname, resolve } from 'path';
 import type { TextureMode } from './types.js';
 import { TEXTURE_SENSITIVITY, TEXTURE_AREA } from './noise-tuning.js';
 
 // Prepared masks are reused across a batch (same file + size + mode).
-const cache = new Map<string, Float32Array>();
+const cache = new Map<string, Float64Array>();
 
 /**
  * Work out which image supplies the texture mask.
@@ -16,35 +16,34 @@ export async function resolveTextureSource(
   inputPath: string
 ): Promise<string | undefined> {
   if (!mapPath) return undefined;
-
   let info;
   try {
     info = await stat(mapPath);
   } catch {
     throw new Error(`--texture-map path not found: ${mapPath}`);
   }
-
   if (info.isDirectory()) {
     const name = basename(inputPath, extname(inputPath));
     for (const ext of ['.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff']) {
       const candidate = join(mapPath, name + ext);
       try {
         await stat(candidate);
-        return candidate;
+        // Same file as the input? Use the input pixels directly (v2 behaviour).
+        return resolve(candidate) === resolve(inputPath) ? undefined : candidate;
       } catch {
         // try the next extension
       }
     }
-    return undefined; // no matching mask -> fall back to the input image
+    return undefined;
   }
-
-  return mapPath;
+  // Same file as the input? Use the input pixels directly (v2 behaviour).
+  return resolve(mapPath) === resolve(inputPath) ? undefined : mapPath;
 }
 
 /** "How much grain to hide", 0..1, before strength is applied. */
 async function computeHide(
   pixels: Buffer, width: number, height: number, mode: TextureMode
-): Promise<Float32Array> {
+): Promise<Float64Array> {
   const n = width * height;
   const raw = { width, height, channels: 1 as const };
 
@@ -56,7 +55,7 @@ async function computeHide(
     );
   }
 
-  const hide = new Float32Array(n);
+  const hide = new Float64Array(n);
 
   // Painted mask: white = show grain, black = hide grain
   if (mode === 'mask') {
@@ -87,7 +86,7 @@ export async function buildTextureMap(
   mode: TextureMode = 'detail'
 ): Promise<Float32Array> {
   const n = width * height;
-  let hide: Float32Array;
+  let hide: Float64Array;
 
   if (sourcePath) {
     const key = `${sourcePath}|${width}x${height}|${mode}`;

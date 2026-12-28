@@ -171,7 +171,7 @@ async function applyNoise(
 
   const mode = config.textureMode ?? 'detail';
     const maskBase = mode === 'mask' ? 1.0 : TEXTURE_BASE;
-  const amount = Math.min(0.98, maskBase * config.textureStrength);
+  const amount = Math.min(0.95, maskBase * config.textureStrength); // v2 cap
   const texture = amount > 0
     ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode)
     : null;

@@ -92,8 +92,8 @@ export const presets = loadPresets();
 export const defaultConfig: NoiseConfig = {
   ...presets.normal,
   patchSize: 1.0,
-  textureStrength: 1.5,
-  brightnessStrength: 1.5,
+  textureStrength: 1.0,   // was 1.5 — v2 used 1.0
+  brightnessStrength: 1.0, // was 1.5 — v2 used 1.0
   textureMode: 'detail',
   seed: undefined // Randomized by default
 };
