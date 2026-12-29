@@ -165,12 +165,11 @@ async function applyNoise(
   textureSource?: string
 ): Promise<Buffer> {
   const output = Buffer.from(pixelData);
-
   const sensor = generateSensorNoiseMap(width, height, config);
   const channelNoise = generateChannelNoise(width, height, config);
 
   const mode = config.textureMode ?? 'detail';
-    const maskBase = mode === 'mask' ? 1.0 : TEXTURE_BASE;
+  const maskBase = mode === 'mask' ? 1.0 : TEXTURE_BASE;
   const amount = Math.min(0.95, maskBase * config.textureStrength); // v2 cap
   const texture = amount > 0
     ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode)
@@ -180,9 +179,12 @@ async function applyNoise(
     sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4);
   const modFloat = new Float32Array(
     sensor.modulation.buffer, sensor.modulation.byteOffset, sensor.modulation.byteLength / 4);
-  const rNoise = (baseNoise + rNoiseFloat[i] * patch * lumaBoost) * 255;
-  const gNoise = (baseNoise + gNoiseFloat[i] * patch * lumaBoost) * 255;
-  const bNoise = (baseNoise + bNoiseFloat[i] * patch * lumaBoost) * 255;
+  const rNoiseFloat = new Float32Array(
+    channelNoise.r.buffer, channelNoise.r.byteOffset, channelNoise.r.byteLength / 4);
+  const gNoiseFloat = new Float32Array(
+    channelNoise.g.buffer, channelNoise.g.byteOffset, channelNoise.g.byteLength / 4);
+  const bNoiseFloat = new Float32Array(
+    channelNoise.b.buffer, channelNoise.b.byteOffset, channelNoise.b.byteLength / 4);
 
   const pixelCount = width * height;
   const useLum = config.luminanceDependent;
@@ -193,7 +195,6 @@ async function applyNoise(
     const r = output[p];
     const g = output[p + 1];
     const b = output[p + 2];
-
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
     // random patches * how visible grain is on this surface
@@ -202,20 +203,16 @@ async function applyNoise(
     const lumaBoost = useLum ? getLuminanceNoiseScale(luminance, bs) : 1;
     const baseNoise = noiseFloat[i] * patch * lumaBoost;
 
-    // each channel boosted by ITS OWN darkness -> object colour changes the noise
-    const rBoost = useLum ? getLuminanceNoiseScale(r, bs) : 1;
-    const gBoost = useLum ? getLuminanceNoiseScale(g, bs) : 1;
-    const bBoost = useLum ? getLuminanceNoiseScale(b, bs) : 1;
-
-    const rNoise = (baseNoise + rNoiseFloat[i] * patch * rBoost) * 255;
-    const gNoise = (baseNoise + gNoiseFloat[i] * patch * gBoost) * 255;
-    const bNoise = (baseNoise + bNoiseFloat[i] * patch * bBoost) * 255;
+    // Phone-style: ALL channels follow the pixel's overall brightness.
+    // (Old per-channel rBoost/gBoost/bBoost removed — no more colour speckle.)
+    const rNoise = (baseNoise + rNoiseFloat[i] * patch * lumaBoost) * 255;
+    const gNoise = (baseNoise + gNoiseFloat[i] * patch * lumaBoost) * 255;
+    const bNoise = (baseNoise + bNoiseFloat[i] * patch * lumaBoost) * 255;
 
     output[p]     = clamp(r + rNoise, 0, 255);
     output[p + 1] = clamp(g + gNoise, 0, 255);
     output[p + 2] = clamp(b + bNoise, 0, 255);
   }
-
   return output;
 }
 
