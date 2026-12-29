@@ -180,12 +180,9 @@ async function applyNoise(
     sensor.noise.buffer, sensor.noise.byteOffset, sensor.noise.byteLength / 4);
   const modFloat = new Float32Array(
     sensor.modulation.buffer, sensor.modulation.byteOffset, sensor.modulation.byteLength / 4);
-  const rNoiseFloat = new Float32Array(
-    channelNoise.r.buffer, channelNoise.r.byteOffset, channelNoise.r.byteLength / 4);
-  const gNoiseFloat = new Float32Array(
-    channelNoise.g.buffer, channelNoise.g.byteOffset, channelNoise.g.byteLength / 4);
-  const bNoiseFloat = new Float32Array(
-    channelNoise.b.buffer, channelNoise.b.byteOffset, channelNoise.b.byteLength / 4);
+  const rNoise = (baseNoise + rNoiseFloat[i] * patch * lumaBoost) * 255;
+  const gNoise = (baseNoise + gNoiseFloat[i] * patch * lumaBoost) * 255;
+  const bNoise = (baseNoise + bNoiseFloat[i] * patch * lumaBoost) * 255;
 
   const pixelCount = width * height;
   const useLum = config.luminanceDependent;

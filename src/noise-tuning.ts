@@ -23,5 +23,7 @@ export const TEXTURE_SENSITIVITY = 8;
 /** Size of the area detail is averaged over. Bigger = broader regions. */
 export const TEXTURE_AREA = 12;
 
-/** Where the brightness boost kicks in. Higher = only the deepest shadows. */
-export const BRIGHTNESS_CURVE = 1.5;
+/** Shot-noise gain: variance per unit of linear signal. */
+export const SHOT_NOISE = 0.02;
+/** Read-noise variance: constant floor in linear light. Raise for cheaper sensors. */
+export const READ_NOISE = 0.0001;

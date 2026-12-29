@@ -14,17 +14,11 @@ import {
   PATCH_SIZE_LARGE,
   PATCH_SIZE_SMALL,
   PATCH_FLOOR,
-  BRIGHTNESS_CURVE
+  SHOT_NOISE, READ_NOISE
 } from './noise-tuning.js';
 
-// How much of the grain is independent per colour channel.
-// 0.3 = mostly grey grain (old behaviour), 1.0 = full colour grain.
-const CHANNEL_SHARE = 0.8;
-
-// Green is cleanest (most pixels on a Bayer sensor).
-// Blue is highest: low sensitivity + white-balance amplification.
-const CHANNEL_MULTIPLIERS = { r: 1.0, g: 0.85, b: 1.6 };
-
+const CHANNEL_SHARE = 0.25;                              // was 0.8
+const CHANNEL_MULTIPLIERS = { r: 1.0, g: 0.85, b: 1.2 }; // b was 1.6
 /**
  * Pseudo-random number generator with optional seeding
  * Using a simple but effective LCG (Linear Congruential Generator)
@@ -184,9 +178,26 @@ export function generateChannelNoise(
  * @param luminance - Pixel luminance value [0-255]
  * @returns Noise multiplier [0.5 - 2.0]
  */
+
+function srgbToLinear(v: number): number {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+function gammaSlope(s: number): number {
+  return s <= 0.0031308 ? 12.92 : (1.055 / 2.4) * s ** (1 / 2.4 - 1);
+}
+function outputNoise(s: number): number {
+  return Math.sqrt(SHOT_NOISE * s + READ_NOISE) * gammaSlope(s);
+}
+const WHITE_NOISE = outputNoise(1);
+
+// Precompute once: inputs are 8-bit, so 256 entries cover everything.
+const PHYSICAL_LUT = new Float32Array(256);
+for (let v = 0; v < 256; v++) PHYSICAL_LUT[v] = outputNoise(srgbToLinear(v)) / WHITE_NOISE;
+
 export function getLuminanceNoiseScale(luminance: number, strength: number = 1): number {
-  const norm = luminance / 255;
-  const scale = 1 + strength * (1 - norm) ** BRIGHTNESS_CURVE;
+  const p = PHYSICAL_LUT[Math.round(Math.max(0, Math.min(255, luminance)))];
+  const scale = 1 + strength * (p - 1);
   return Math.max(0.5, Math.min(6.0, scale));
 }
 
