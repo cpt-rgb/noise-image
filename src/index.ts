@@ -128,6 +128,10 @@ function parseArgs(): {
         break;
       }
 
+      case '--export-texture-map':
+          config.exportTextureMap = true;
+          break;
+
       case '--input':
         inputDir = args[++i];
         break;
@@ -247,6 +251,9 @@ Options:
                             detail = detect busy texture (default)
                             mask   = white shows grain, black hides it
 
+  --export-texture-map      Save the generated detail texture map as a PNG
+                            into <output>/texture-maps (detail mode only)
+
   --input <dir>             Input directory path
                             Default: ./input
 
@@ -323,6 +330,7 @@ async function main(): Promise<void> {
   console.log(`  Texture strength:    ${config.textureStrength}`);
   console.log(`  Brightness strength: ${config.brightnessStrength}`);
   console.log(`  Texture map:         ${config.textureMapPath ?? '(input image)'} [${config.textureMode ?? 'detail'}]`);
+  console.log(`  Export texture map:  ${config.exportTextureMap ? 'Yes' : 'No'}`);
 
   // Ensure output directory exists
   try {

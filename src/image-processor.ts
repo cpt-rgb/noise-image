@@ -4,6 +4,7 @@
  */
 
 import sharp from 'sharp';
+import { dirname, join, basename, extname } from 'path';
 import { buildTextureMap, resolveTextureSource } from './noise-map.js';
 import { TEXTURE_BASE } from './noise-tuning.js';
 import type { NoiseConfig, ProcessingResult } from './types.js';
@@ -65,7 +66,13 @@ export async function processImage(
 
   // Apply noise to pixel data
   const textureSource = await resolveTextureSource(config.textureMapPath, inputPath);
-  const noisyData = await applyNoise(data, width, height, config, textureSource);
+
+  // Optional export of the internally generated detail map.
+  const textureExportPath =
+    config.exportTextureMap && (config.textureMode ?? 'detail') === 'detail' ? join(dirname(outputPath),
+    'texture-maps', basename(inputPath, extname(inputPath)) + '.png') : undefined;
+
+  const noisyData = await applyNoise(data, width, height, config, textureSource, textureExportPath);
 
   // Create output image with processed data
   let outputImage = sharp(noisyData, {
@@ -162,7 +169,7 @@ export async function processImage(
  */
 async function applyNoise(
   pixelData: Buffer, width: number, height: number, config: NoiseConfig,
-  textureSource?: string
+  textureSource?: string, textureExportPath?: string
 ): Promise<Buffer> {
   const output = Buffer.from(pixelData);
   const sensor = generateSensorNoiseMap(width, height, config);
@@ -172,7 +179,7 @@ async function applyNoise(
   const maskBase = mode === 'mask' ? 1.0 : TEXTURE_BASE;
   const amount = Math.min(0.95, maskBase * config.textureStrength); // v2 cap
   const texture = amount > 0
-    ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode)
+    ? await buildTextureMap(pixelData, width, height, amount, textureSource, mode, textureExportPath)
     : null;
 
   const noiseFloat = new Float32Array(

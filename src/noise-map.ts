@@ -1,6 +1,6 @@
 import sharp from 'sharp';
-import { stat } from 'fs/promises';
-import { join, basename, extname, resolve } from 'path';
+import { stat, mkdir } from 'fs/promises';
+import { join, basename, extname, resolve, dirname } from 'path';
 import type { TextureMode } from './types.js';
 import { TEXTURE_SENSITIVITY, TEXTURE_AREA } from './noise-tuning.js';
 
@@ -83,7 +83,8 @@ export async function buildTextureMap(
   height: number,
   strength: number,
   sourcePath?: string,
-  mode: TextureMode = 'detail'
+  mode: TextureMode = 'detail',
+  exportPath?: string
 ): Promise<Float32Array> {
   const n = width * height;
   let hide: Float64Array;
@@ -112,6 +113,15 @@ export async function buildTextureMap(
     hide = await computeHide(pixels, width, height, mode);
   }
 
+  // Optional export: raw grain visibility (white = grain, black = hide).
+  // Strength and the 0.05 floor are NOT baked in, so this PNG can be
+  // edited and fed back via --texture-mode mask.
+  if (exportPath) {
+    const gray = new Uint8Array(n);
+    for (let i = 0; i < n; i++) gray[i] = Math.round((1 - hide[i]) * 255);
+    await mkdir(dirname(exportPath), { recursive: true });
+    await sharp(Buffer.from(gray.buffer), { raw: { width, height, channels: 1 } }).png().toFile(exportPath);
+  }
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     out[i] = Math.max(0.05, 1 - strength * hide[i]);

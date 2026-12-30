@@ -36,6 +36,9 @@ export interface NoiseConfig {
 
   /** How the texture map is read. Default 'detail'. */
   textureMode?: TextureMode;
+
+  /** Save the generated detail texture map as a grayscale PNG. Default false. */
+  exportTextureMap?: boolean;
 }
 
 /**

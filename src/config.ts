@@ -95,6 +95,7 @@ export const defaultConfig: NoiseConfig = {
   textureStrength: 1.0,   // was 1.5 — v2 used 1.0
   brightnessStrength: 1.0, // was 1.5 — v2 used 1.0
   textureMode: 'detail',
+  exportTextureMap: false,
   seed: undefined // Randomized by default
 };
 
