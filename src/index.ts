@@ -128,9 +128,17 @@ function parseArgs(): {
         break;
       }
 
-      case '--export-texture-map':
-          config.exportTextureMap = true;
+      case '--export-texture-map': {
+          const val = args[++i]?.toLowerCase();
+          if (val === 'true') {
+            config.exportTextureMap = true;
+          } else if (val === 'false') {
+            config.exportTextureMap = false;
+          } else {
+            throw new Error(`Invalid --export-texture-map value: "${val}". Expected true or false.`);
+          }
           break;
+        }
 
       case '--input':
         inputDir = args[++i];
@@ -251,8 +259,8 @@ Options:
                             detail = detect busy texture (default)
                             mask   = white shows grain, black hides it
 
-  --export-texture-map      Save the generated detail texture map as a PNG
-                            into <output>/texture-maps (detail mode only)
+  --export-texture-map <bool>  Save the generated detail texture map as a PNG
+                               into <output>/texture-maps: true | false (default false)
 
   --input <dir>             Input directory path
                             Default: ./input
