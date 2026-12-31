@@ -151,21 +151,23 @@ export async function buildTextureMap(
     hide = await computeHide(pixels, width, height, mode);
   }
 
+  // Export a reusable mask: strength baked in, NO 0.05 floor.
+  // Pre-divided by the mask-mode cap (0.95 in image-processor.ts) so that
+  //   --texture-map <this.png> --texture-mode mask --texture-strength 1
+  // reproduces exactly the same grain masking. White = grain, dark = hide.
+  if (exportPath) {
+    const MASK_CAP = 0.95; // must match the cap in applyNoise()
+    const gray = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = 1 - (strength / MASK_CAP) * hide[i];
+      gray[i] = Math.round(Math.max(0, Math.min(1, v)) * 255);
+    }
+    await mkdir(dirname(exportPath), { recursive: true });
+    await sharp(Buffer.from(gray.buffer), { raw: { width, height, channels: 1 } }).png().toFile(exportPath);
+  }
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     out[i] = Math.max(0.05, 1 - strength * hide[i]);
   }
-
-  // Export the FINAL grain-visibility multiplier (strength + floor baked in).
-  // White = full grain, dark = suppressed grain. To reproduce this exact
-  // masking later, feed it back with:
-  //   --texture-map <this.png> --texture-mode mask --texture-strength 1
-  if (exportPath) {
-    const gray = new Uint8Array(n);
-    for (let i = 0; i < n; i++) gray[i] = Math.round(out[i] * 255);
-    await mkdir(dirname(exportPath), { recursive: true });
-    await sharp(Buffer.from(gray.buffer), { raw: { width, height, channels: 1 } }).png().toFile(exportPath);
-  }
-
   return out;
 }
