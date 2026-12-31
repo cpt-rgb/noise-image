@@ -40,12 +40,50 @@ export async function resolveTextureSource(
   return resolve(mapPath) === resolve(inputPath) ? undefined : mapPath;
 }
 
+// ---- Pure-JS blur (sharp's raw+blur corrupts buffers under Bun) ----
+
+function boxBlurPass(
+  src: Float64Array, dst: Float64Array,
+  w: number, h: number, r: number, horiz: boolean
+): void {
+  const lines = horiz ? h : w;
+  const len = horiz ? w : h;
+  const stride = horiz ? 1 : w;
+  const win = 2 * r + 1;
+  for (let l = 0; l < lines; l++) {
+    const base = horiz ? l * w : l;
+    let sum = 0;
+    for (let k = -r; k <= r; k++) {
+      sum += src[base + Math.min(len - 1, Math.max(0, k)) * stride];
+    }
+    for (let i = 0; i < len; i++) {
+      dst[base + i * stride] = sum / win;
+      const add = Math.min(len - 1, i + r + 1);
+      const sub = Math.max(0, i - r);
+      sum += src[base + add * stride] - src[base + sub * stride];
+    }
+  }
+}
+
+/** 3 box-blur passes ≈ Gaussian blur of the given sigma. */
+function blurApprox(src: ArrayLike<number>, w: number, h: number, sigma: number): Float64Array {
+  const r = Math.max(1, Math.round(sigma));
+  const n = w * h;
+  const a = new Float64Array(n);
+  const b = new Float64Array(n);
+  for (let i = 0; i < n; i++) a[i] = src[i];
+  for (let pass = 0; pass < 3; pass++) {
+    boxBlurPass(a, b, w, h, r, true);
+    boxBlurPass(b, a, w, h, r, false);
+  }
+  return a;
+}
+
 /** "How much grain to hide", 0..1, before strength is applied. */
 async function computeHide(
   pixels: Buffer, width: number, height: number, mode: TextureMode
 ): Promise<Float64Array> {
   const n = width * height;
-  const raw = { width, height, channels: 1 as const };
 
   const gray = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -63,13 +101,13 @@ async function computeHide(
     return hide;
   }
 
-  // Detail detection: busy areas hide grain
-  const soft = await sharp(Buffer.from(gray.buffer), { raw }).blur(3).raw().toBuffer();
-  const detail = new Uint8Array(n);
+  // Detail detection: busy areas hide grain (pure JS, no sharp blur)
+  const soft = blurApprox(gray, width, height, 3);
+  const detail = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     detail[i] = Math.min(255, Math.abs(gray[i] - soft[i]) * TEXTURE_SENSITIVITY);
   }
-  const area = await sharp(Buffer.from(detail.buffer), { raw }).blur(Math.max(0.3, TEXTURE_AREA)).raw().toBuffer();
+  const area = blurApprox(detail, width, height, Math.max(1, TEXTURE_AREA));
   for (let i = 0; i < n; i++) hide[i] = area[i] / 255;
   return hide;
 }
@@ -113,18 +151,21 @@ export async function buildTextureMap(
     hide = await computeHide(pixels, width, height, mode);
   }
 
-  // Optional export: raw grain visibility (white = grain, black = hide).
-  // Strength and the 0.05 floor are NOT baked in, so this PNG can be
-  // edited and fed back via --texture-mode mask.
-  if (exportPath) {
-    const gray = new Uint8Array(n);
-    for (let i = 0; i < n; i++) gray[i] = Math.round((1 - hide[i]) * 255);
-    await mkdir(dirname(exportPath), { recursive: true });
-    await sharp(Buffer.from(gray.buffer), { raw: { width, height, channels: 1 } }).png().toFile(exportPath);
-  }
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     out[i] = Math.max(0.05, 1 - strength * hide[i]);
   }
+
+  // Export the FINAL grain-visibility multiplier (strength + floor baked in).
+  // White = full grain, dark = suppressed grain. To reproduce this exact
+  // masking later, feed it back with:
+  //   --texture-map <this.png> --texture-mode mask --texture-strength 1
+  if (exportPath) {
+    const gray = new Uint8Array(n);
+    for (let i = 0; i < n; i++) gray[i] = Math.round(out[i] * 255);
+    await mkdir(dirname(exportPath), { recursive: true });
+    await sharp(Buffer.from(gray.buffer), { raw: { width, height, channels: 1 } }).png().toFile(exportPath);
+  }
+
   return out;
 }
